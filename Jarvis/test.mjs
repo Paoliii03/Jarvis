@@ -1,0 +1,7 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import worker from './dist/server/index.js';
+const base='https://jarvis.test';
+test('interfaz, icono y conexión',async()=>{const r=await worker.fetch(new Request(base));assert.equal(r.status,200);const h=await r.text();assert(h.includes('Conectar inteligencia artificial'));assert(!h.includes('Abrir ChatGPT'));assert.equal((await worker.fetch(new Request(base+'/favicon.png'))).status,200)});
+test('rechaza peticiones sin clave y fuera de origen',async()=>{const r=await worker.fetch(new Request(base+'/api/chat',{method:'POST',headers:{origin:base,'content-type':'application/json'},body:'{}'}));assert.equal(r.status,400);const cross=await worker.fetch(new Request(base+'/api/chat',{method:'POST',headers:{origin:'https://otro.test'},body:'{}'}));assert.equal(cross.status,403)});
+test('Gemini simulado, sin exponer clave ni razonamiento',async()=>{const original=globalThis.fetch;try{globalThis.fetch=async(url,opt)=>{assert.equal(opt.headers['x-goog-api-key'],'test-key-not-a-real-secret');assert(url.includes('generativelanguage.googleapis.com'));return new Response(JSON.stringify({candidates:[{content:{parts:[{thought:true,text:'no mostrar'},{text:'Hola'}]}}]}))};const r=await worker.fetch(new Request(base+'/api/chat',{method:'POST',headers:{origin:base,'content-type':'application/json','X-Jarvis-Key':'test-key-not-a-real-secret'},body:JSON.stringify({messages:[{role:'user',text:'Hola'}]})}));assert.deepEqual(await r.json(),{text:'Hola'})}finally{globalThis.fetch=original}});
